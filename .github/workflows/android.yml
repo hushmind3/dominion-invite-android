@@ -12,9 +12,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install SDK platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" >/dev/null
       - name: Build debug APK and release AAB
         run: |
           chmod +x ./gradlew
