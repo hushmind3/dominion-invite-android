@@ -160,8 +160,16 @@ private fun defaultBenefit(i18n: I18n, svc: String): String {
     return i18n.opt("bf.__default")
 }
 
+/* v494: 서비스 공식 아이콘(services.json icon) 우선 → 없으면 Google s2 favicon → 첫 글자(호출부). */
 private fun faviconUrl(sv: ServiceInfo?): String? {
-    val host = sv?.hosts?.firstOrNull() ?: return null
+    if (sv == null) return null
+    val ic = sv.icon?.trim().orEmpty()
+    if (ic.isNotEmpty()) return when {
+        ic.startsWith("http://", true) || ic.startsWith("https://", true) -> ic
+        ic.startsWith("/") -> BASE + ic
+        else -> null
+    }
+    val host = sv.hosts.firstOrNull() ?: return null
     if (host.isBlank()) return null
     return "https://www.google.com/s2/favicons?domain=" + Uri.encode(host) + "&sz=64"
 }
@@ -584,19 +592,27 @@ private fun InviteCard(
 ) {
     val link = isLinkText(item.code)
     val host = if (link) hostOfLink(item.code) else ""
+    val svc = services.firstOrNull { it.name.equals(item.service, true) }
+    val svcName = svcLabelForName(item.service, services, i18n.code)
+    val svcHost = svc?.hosts?.firstOrNull().orEmpty()
     val serverOg = item.og
+    /* v494: og 가 비어 있거나 og.img 가 없어도 code 가 URL(링크형)이면 웹처럼 122dp 미리보기 박스를 띄운다 —
+       제목=서비스명, 도메인=호스트(pickle.com 등), 썸네일=서비스 공식 아이콘(OgBox 폴백). */
     val og: OgInfo? = when {
         serverOg != null -> OgInfo(
-            title = serverOg.title,
+            title = serverOg.title.ifBlank { svcName }.ifBlank { host },
             image = abUrl(serverOg.image),
-            host = serverOg.host.ifBlank { host }
+            host = serverOg.host.ifBlank { if (link) host else svcHost }
         )
-        link -> OgInfo(title = host, image = "", host = host)
+        link -> OgInfo(
+            title = svcName.ifBlank { host }.ifBlank { item.service },
+            image = "",
+            host = host.ifBlank { svcHost }
+        )
         else -> null
     }
     val hasOg = og != null
     val dead = item.reportsX >= 3 || item.reportsG >= 3
-    val svc = services.firstOrNull { it.name.equals(item.service, true) }
 
     val cardModifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
         .alpha(if (dead) 0.62f else 1f)
@@ -616,8 +632,9 @@ private fun InviteCard(
             }
             Spacer(Modifier.width(8.dp))
             OgBox(
-                og = og!!, openUrl = if (link) (if (item.code.startsWith("http", true)) item.code else "https://${item.code.trimStart('/')}") else null,
-                fallbackLabel = svcLabelForName(item.service, services, i18n.code),
+                og = og!!, iconUrl = faviconUrl(svc),
+                openUrl = if (link) (if (item.code.startsWith("http", true)) item.code else "https://${item.code.trimStart('/')}") else null,
+                fallbackLabel = svcName,
                 onOpen = onOpen, modifier = Modifier.width(122.dp)
             )
         }
@@ -834,8 +851,10 @@ private fun ActButton(text: String, done: Boolean, enabled: Boolean, small: Bool
 }
 
 @Composable
-private fun OgBox(og: OgInfo, openUrl: String?, fallbackLabel: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun OgBox(og: OgInfo, iconUrl: String?, openUrl: String?, fallbackLabel: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(9.dp)
+    var imgFailed by remember(og.image) { mutableStateOf(false) }
+    var iconFailed by remember(iconUrl) { mutableStateOf(false) }
     Column(
         modifier.clip(shape).background(Dom.White035).border(1.dp, Dom.Line, shape)
             .clickable(enabled = openUrl != null) { if (openUrl != null) onOpen(openUrl) }
@@ -846,14 +865,26 @@ private fun OgBox(og: OgInfo, openUrl: String?, fallbackLabel: String, onOpen: (
                 .background(Dom.White06).border(1.dp, Dom.LineSoft, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                fallbackLabel.trim().take(1).uppercase().ifBlank { "?" },
-                color = Dom.ChipTxt, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold
-            )
-            if (og.image.isNotBlank()) {
+            val hasImg = og.image.isNotBlank() && !imgFailed
+            val showIcon = !hasImg && iconUrl != null && !iconFailed
+            if (!hasImg && !showIcon) {
+                Text(
+                    fallbackLabel.trim().take(1).uppercase().ifBlank { "?" },
+                    color = Dom.ChipTxt, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold
+                )
+            }
+            if (hasImg) {
                 AsyncImage(
                     model = og.image, contentDescription = null, contentScale = ContentScale.Crop,
+                    onError = { imgFailed = true },
                     modifier = Modifier.fillMaxSize()
+                )
+            } else if (showIcon) {
+                /* v494: og.img 가 없거나 실패하면 서비스 공식 아이콘으로 폴백(웹 ogFallback 과 동일) */
+                AsyncImage(
+                    model = iconUrl, contentDescription = null, contentScale = ContentScale.Fit,
+                    onError = { iconFailed = true },
+                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(7.dp))
                 )
             }
         }

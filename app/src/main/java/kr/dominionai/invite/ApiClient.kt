@@ -86,7 +86,8 @@ class ApiClient {
                     hosts = o.optJSONArray("h").jsonStrings().map { it.lowercase() },
                     aliases = o.optJSONArray("a").jsonStrings(),
                     active = o.optInt("active_codes", 0),
-                    status = o.optString("status")
+                    status = o.optString("status"),
+                    icon = o.optString("icon").trim().ifBlank { null }
                 )
             )
         }

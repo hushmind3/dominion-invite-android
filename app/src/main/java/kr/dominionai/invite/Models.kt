@@ -16,7 +16,8 @@ data class ServiceInfo(
     val hosts: List<String>,   // "h" hosts used for link auto-detection + favicon
     val aliases: List<String>, // "a" names used for text auto-detection
     val active: Int,       // "active_codes"
-    val status: String     // "status"
+    val status: String,    // "status"
+    val icon: String? = null // "icon" official icon URL (web SSOT /assets/svc-icons/<slug>.<ext> · null when absent)
 )
 
 data class OgInfo(val title: String, val image: String, val host: String)
